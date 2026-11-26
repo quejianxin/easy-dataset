@@ -85,6 +85,7 @@
     "minerULocalUrl": "Configuração de URL para Conversão de PDF (MinerU Local)",
     "vision": "Seleção de Modelo de Visão Personalizado",
     "visionConcurrencyLimit": "Limite de Concorrência do Modelo de Visão",
+    "concurrencyRangeHelper": "Range 1-20. Higher is faster but may hit upstream rate limits.",
     "huggingfaceSettings": "Configurações do Hugging Face",
     "huggingfaceToken": "Token do Hugging Face",
     "multiTurnSettings": "Configurações de Conjunto de Dados de Diálogo de Múltiplas Rodadas",

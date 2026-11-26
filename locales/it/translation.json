@@ -92,6 +92,7 @@
     "minerULocalUrl": "Configurazione URL locale MinerU (MinerU Local)",
     "vision": "Configurazione personalizzata del modello di visione su larga scala",
     "visionConcurrencyLimit": "Limite di concorrenza per modelli di visualizzazione personalizzati su larga scala",
+    "concurrencyRangeHelper": "Range 1-20. Higher is faster but may hit upstream rate limits.",
     "prompts": {
       "selectPromptFirst": "Seleziona un messaggio da sinistra",
       "customized": "personalizzato",

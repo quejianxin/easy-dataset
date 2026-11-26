@@ -15,6 +15,13 @@ LOCAL_DB_DIR="/app/local-db"
 
 echo "${GREEN}=== Easy Dataset Database Initialization ===${NC}"
 
+# 自定义数据库由部署方初始化，不操作默认数据卷。
+if [ -n "${DATABASE_URL:-}" ] && [ "$DATABASE_URL" != "file:./db.sqlite" ] && [ "$DATABASE_URL" != "file:$DB_FILE" ]; then
+    node "$PRISMA_TEMPLATE_DIR/upgrade-model-options.js"
+    exec "$@"
+fi
+export DATABASE_URL="file:$DB_FILE"
+
 # Create prisma directory if it doesn't exist
 if [ ! -d "$PRISMA_DIR" ]; then
     echo "${YELLOW}Creating prisma directory...${NC}"
@@ -62,6 +69,8 @@ if [ ! -f "$DB_FILE" ]; then
 else
     echo "${GREEN}Database file exists: $DB_FILE${NC}"
 fi
+
+node "$PRISMA_TEMPLATE_DIR/upgrade-model-options.js"
 
 echo "${GREEN}=== Database Ready! Starting application... ===${NC}"
 echo ""

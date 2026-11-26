@@ -179,23 +179,25 @@ model LlmModels {
 }
 
 model ModelConfig {
-  id           String   @id @default(nanoid())
-  project      Projects @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId    String
-  providerId   String
-  providerName String
-  endpoint     String
-  apiKey       String
-  modelId      String
-  modelName    String
-  type         String
-  temperature  Float
-  maxTokens    Int
-  topP         Float
-  topK         Float
-  status       Int
-  createAt     DateTime @default(now())
-  updateAt     DateTime @updatedAt
+  id            String   @id @default(nanoid())
+  project       Projects @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId     String
+  providerId    String
+  providerName  String
+  endpoint      String
+  apiKey        String
+  customHeaders String   @default("{}")
+  extraBody     String   @default("{}")
+  modelId       String
+  modelName     String
+  type          String
+  temperature   Float
+  maxTokens     Int
+  topP          Float
+  topK          Float
+  status        Int
+  createAt      DateTime @default(now())
+  updateAt      DateTime @updatedAt
 }
 
 model Task {

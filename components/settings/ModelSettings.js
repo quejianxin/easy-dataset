@@ -30,7 +30,9 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
-import { DEFAULT_MODEL_SETTINGS } from '@/constant/model';
+import { CONNECTION_PRESETS, DEFAULT_MODEL_SETTINGS } from '@/constant/model';
+import { isModelConfigured, parseCustomHeaders, parseExtraBody, requiresModelApiKey } from '@/lib/util/modelConnection.mjs';
+import ModelRequestOptions from './ModelRequestOptions';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -42,6 +44,13 @@ import { useRouter } from 'next/navigation';
 import { useAtom } from 'jotai';
 import { modelConfigListAtom, selectedModelInfoAtom } from '@/lib/store';
 import { getProviderLogo, sortProvidersByPriority } from '@/lib/util/providerLogo';
+
+const getPresetModels = providerId =>
+  (CONNECTION_PRESETS.find(preset => preset.id === providerId)?.defaultModels ?? []).map(modelId => ({
+    providerId,
+    modelId,
+    modelName: modelId
+  }));
 
 export default function ModelSettings({ projectId }) {
   const { t } = useTranslation();
@@ -80,20 +89,6 @@ export default function ModelSettings({ projectId }) {
   });
   const [healthStatusMap, setHealthStatusMap] = useState({});
   const [batchCheckingHealth, setBatchCheckingHealth] = useState(false);
-
-  const isModelConfigured = model => {
-    if (!model) return false;
-    const hasEndpoint = Boolean(String(model.endpoint || '').trim());
-    const hasModel = Boolean(String(model.modelId || model.modelName || '').trim());
-    const providerId = String(model.providerId || '').toLowerCase();
-
-    if (providerId === 'ollama') {
-      return hasEndpoint && hasModel;
-    }
-
-    const hasApiKey = Boolean(String(model.apiKey || '').trim());
-    return hasEndpoint && hasApiKey && hasModel;
-  };
 
   const configuredModelList = useMemo(() => orderedModelConfigList.filter(isModelConfigured), [orderedModelConfigList]);
 
@@ -162,26 +157,32 @@ export default function ModelSettings({ projectId }) {
   };
 
   const onChangeProvider = (event, newValue) => {
-    console.log('选择提供商', newValue, typeof newValue);
     if (typeof newValue === 'string') {
-      // 用户手动输入了自定义提供商
       setModelConfigForm(prev => ({
         ...prev,
         providerId: 'custom',
         endpoint: '',
-        providerName: ''
+        providerName: newValue,
+        customHeaders: '',
+        extraBody: ''
       }));
+      setModels([]);
     } else if (newValue && newValue.id) {
       // 用户从下拉列表中选择了一个提供商
       const selectedProvider = providerList.find(p => p.id === newValue.id);
       if (selectedProvider) {
+        const defaultModel = getPresetModels(selectedProvider.id)[0];
         setSelectedProvider(selectedProvider);
         setModelConfigForm(prev => ({
           ...prev,
           providerId: selectedProvider.id,
           endpoint: selectedProvider.apiUrl,
           providerName: selectedProvider.name,
-          modelName: ''
+          apiKey: '',
+          customHeaders: '',
+          extraBody: '',
+          modelId: defaultModel?.modelId || '',
+          modelName: defaultModel?.modelName || ''
         }));
         getProviderModels(newValue.id);
       }
@@ -190,10 +191,12 @@ export default function ModelSettings({ projectId }) {
 
   // 获取提供商的模型列表（DB）
   const getProviderModels = providerId => {
+    const presetModels = getPresetModels(providerId);
+    setModels(presetModels);
     axios
       .get(`/api/llm/model?providerId=${providerId}`)
       .then(response => {
-        setModels(response.data);
+        if (response.data.length) setModels(response.data);
       })
       .catch(error => {
         toast.error('Get Models Error');
@@ -207,13 +210,6 @@ export default function ModelSettings({ projectId }) {
     if (data.length > 0) {
       setModels(data);
       toast.success('Refresh Success');
-      const newModelsData = await axios.post('/api/llm/model', {
-        newModels: data,
-        providerId: selectedProvider.id
-      });
-      if (newModelsData.status === 200) {
-        toast.success('Get Model Success');
-      }
     } else {
       toast.info('No Models Need Refresh');
     }
@@ -225,14 +221,11 @@ export default function ModelSettings({ projectId }) {
       if (!modelConfigForm || !modelConfigForm.endpoint) {
         return null;
       }
-      const providerId = modelConfigForm.providerId;
-      console.log(providerId, 'getNewModels providerId');
-
-      // 使用后端 API 代理请求
       const res = await axios.post('/api/llm/fetch-models', {
         endpoint: modelConfigForm.endpoint,
-        providerId: providerId,
-        apiKey: modelConfigForm.apiKey
+        providerId: modelConfigForm.providerId,
+        apiKey: modelConfigForm.apiKey,
+        customHeaders: modelConfigForm.customHeaders
       });
 
       return res.data;
@@ -283,7 +276,8 @@ export default function ModelSettings({ projectId }) {
       const response = await axios.post('/api/llm/fetch-models', {
         endpoint,
         providerId: model.providerId,
-        apiKey: model.apiKey
+        apiKey: model.apiKey,
+        customHeaders: model.customHeaders
       });
 
       const resultList = Array.isArray(response.data) ? response.data : [];
@@ -425,19 +419,13 @@ export default function ModelSettings({ projectId }) {
   const handleOpenModelDialog = (model = null) => {
     if (model) {
       setEditingModel(model);
-      console.log('handleOpenModelDialog', model);
-      // 兼容逻辑：如果 modelId 为空，则用 modelName 作为 modelId
-      const initialForm = { ...model };
-      if (!initialForm.modelId && initialForm.modelName) {
-        initialForm.modelId = initialForm.modelName;
-      }
-
-      // 编辑现有模型时，为未设置的参数应用默认值
+      const presetModel = getPresetModels(model.providerId)[0];
       setModelConfigForm({
-        ...initialForm,
-        temperature: model.temperature !== undefined ? model.temperature : DEFAULT_MODEL_SETTINGS.temperature,
-        maxTokens: model.maxTokens !== undefined ? model.maxTokens : DEFAULT_MODEL_SETTINGS.maxTokens,
-        topP: model.topP !== undefined && model.topP !== 0 ? model.topP : DEFAULT_MODEL_SETTINGS.topP
+        ...model,
+        modelId: model.modelId || model.modelName || presetModel?.modelId || '',
+        temperature: model.temperature ?? DEFAULT_MODEL_SETTINGS.temperature,
+        maxTokens: model.maxTokens ?? DEFAULT_MODEL_SETTINGS.maxTokens,
+        topP: model.topP ?? DEFAULT_MODEL_SETTINGS.topP
       });
       getProviderModels(model.providerId);
     } else {
@@ -448,7 +436,7 @@ export default function ModelSettings({ projectId }) {
         providerName: selectedProvider?.name || '',
         endpoint: selectedProvider?.apiUrl || '',
         apiKey: '',
-        modelId: '',
+        modelId: getPresetModels(selectedProvider?.id)[0]?.modelId || '',
         modelName: '',
         type: 'text',
         ...DEFAULT_MODEL_SETTINGS,
@@ -470,7 +458,6 @@ export default function ModelSettings({ projectId }) {
   // 处理模型表单变更
   const handleModelFormChange = e => {
     const { name, value } = e.target;
-    console.log('handleModelFormChange', name, value);
     setModelConfigForm(prev => ({
       ...prev,
       [name]: value
@@ -524,9 +511,7 @@ export default function ModelSettings({ projectId }) {
     // 确保有模型 ID
     const normalizedModelId = String(modelConfigForm.modelId || '').trim();
     const normalizedModelName = String(modelConfigForm.modelName || '').trim();
-    const isEditingExistingModel = Boolean(modelConfigForm.id || editingModel?.id);
-
-    if (!isEditingExistingModel && !normalizedModelId) {
+    if (!normalizedModelId && !normalizedModelName) {
       toast.error(t('models.modelIdPlaceholder'));
       return;
     }
@@ -537,7 +522,14 @@ export default function ModelSettings({ projectId }) {
       return;
     }
 
-    // 如果模型名称为空，则默认为模型 ID
+    try {
+      parseCustomHeaders(modelConfigForm.customHeaders);
+      parseExtraBody(modelConfigForm.extraBody);
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
+
     const dataToSave = {
       ...modelConfigForm,
       modelId: normalizedModelId,
@@ -556,8 +548,7 @@ export default function ModelSettings({ projectId }) {
         handleCloseModelDialog();
       })
       .catch(error => {
-        toast.error(t('settings.saveFailed'));
-        console.error(error);
+        toast.error(error.response?.data?.error || t('settings.saveFailed'));
       });
   };
 
@@ -576,8 +567,7 @@ export default function ModelSettings({ projectId }) {
 
   // 获取模型状态图标和颜色
   const getModelStatusInfo = model => {
-    const providerId = String(model?.providerId || '').toLowerCase();
-    if (providerId === 'ollama') {
+    if (!requiresModelApiKey(model) && !model.apiKey) {
       return {
         icon: <CheckCircleIcon fontSize="small" />,
         color: 'success',
@@ -601,9 +591,8 @@ export default function ModelSettings({ projectId }) {
   const renderModelCard = model => {
     const modelStatus = getModelStatusInfo(model);
     const healthStatus = getHealthStatusInfo(model);
-    const providerId = String(model?.providerId || '').toLowerCase();
     const endpointLabel = `${formatEndpoint(model)}${
-      providerId !== 'ollama' && !model.apiKey ? ' (' + t('models.unconfiguredAPIKey') + ')' : ''
+      requiresModelApiKey(model) && !model.apiKey ? ' (' + t('models.unconfiguredAPIKey') + ')' : ''
     }`;
 
     return (
@@ -825,7 +814,7 @@ export default function ModelSettings({ projectId }) {
                 <Autocomplete
                   freeSolo
                   options={providerOptions}
-                  getOptionLabel={option => option.label}
+                  getOptionLabel={option => (typeof option === 'string' ? option : option.label)}
                   value={
                     providerOptions.find(p => p.id === modelConfigForm.providerId) || {
                       id: 'custom',
@@ -841,6 +830,7 @@ export default function ModelSettings({ projectId }) {
                         // 当用户手动输入时，更新 provider 字段
                         setModelConfigForm(prev => ({
                           ...prev,
+                          ...(prev.providerId !== 'custom' && { endpoint: '', apiKey: '', customHeaders: '', extraBody: '' }),
                           providerId: 'custom',
                           providerName: e.target.value
                         }));
@@ -889,6 +879,7 @@ export default function ModelSettings({ projectId }) {
                 value={modelConfigForm.apiKey}
                 onChange={handleModelFormChange}
                 placeholder="例如: sk-..."
+                helperText={requiresModelApiKey(modelConfigForm) ? undefined : t('models.localApiKeyTip')}
               />
             </Grid>
             {/* 模型 ID */}
@@ -946,6 +937,7 @@ export default function ModelSettings({ projectId }) {
                 placeholder={t('models.modelNamePlaceholder')}
               />
             </Grid>
+            <ModelRequestOptions model={modelConfigForm} onChange={handleModelFormChange} />
             {/* 新增：视觉模型选择项 */}
             <Grid item xs={12}>
               <FormControl fullWidth>

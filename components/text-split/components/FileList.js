@@ -40,6 +40,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { selectedModelInfoAtom } from '@/lib/store';
+import { isModelConfigured, requiresModelApiKey } from '@/lib/util/modelConnection.mjs';
 import MarkdownViewDialog from '../MarkdownViewDialog';
 import GaPairsIndicator from '../../mga/GaPairsIndicator';
 import DomainTreeActionDialog from './DomainTreeActionDialog';
@@ -283,9 +284,7 @@ export default function FileList({
 
         // 如果没有默认模型，使用第一个可用的模型
         if (!targetModel) {
-          targetModel = modelConfigData.data.find(
-            m => m.modelName && m.endpoint && (m.providerId === 'ollama' || m.apiKey)
-          );
+          targetModel = modelConfigData.data.find(isModelConfigured);
         }
 
         if (targetModel) {
@@ -401,7 +400,7 @@ export default function FileList({
     }
 
     // 检查API密钥（除了ollama模型）
-    if (modelToUse.providerId !== 'ollama' && !modelToUse.apiKey) {
+    if (requiresModelApiKey(modelToUse) && !modelToUse.apiKey?.trim()) {
       setGenError(t('gaPairs.missingApiKey'));
       return;
     }

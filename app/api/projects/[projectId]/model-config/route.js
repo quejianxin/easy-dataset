@@ -3,17 +3,7 @@ import { createInitModelConfig, getModelConfigByProjectId, saveModelConfig } fro
 import { DEFAULT_MODEL_SETTINGS, MODEL_PROVIDERS } from '@/constant/model';
 import { getProject } from '@/lib/db/projects';
 import { sortProvidersByPriority } from '@/lib/util/providerLogo';
-
-function normalizeModelEndpoint(endpoint = '') {
-  let normalizedEndpoint = String(endpoint).trim();
-  if (!normalizedEndpoint) {
-    return '';
-  }
-  if (normalizedEndpoint.includes('/chat/completions')) {
-    normalizedEndpoint = normalizedEndpoint.replace('/chat/completions', '');
-  }
-  return normalizedEndpoint;
-}
+import { normalizeModelEndpoint, parseCustomHeaders, parseExtraBody } from '@/lib/util/modelConnection.mjs';
 
 // 获取模型配置列表
 export async function GET(request, { params }) {
@@ -72,28 +62,33 @@ export async function POST(request, { params }) {
     if (!modelConfig) {
       return NextResponse.json({ error: 'The model configuration cannot be empty ' }, { status: 400 });
     }
-    modelConfig.projectId = projectId;
-    modelConfig.endpoint = normalizeModelEndpoint(modelConfig.endpoint);
-    // 如果没有 modelId，使用 modelName 补齐（兼容旧逻辑）
-    if (!modelConfig.modelId && modelConfig.modelName) {
-      modelConfig.modelId = modelConfig.modelName;
+    let requestOptions;
+    try {
+      const { customHeaders, extraBody } = modelConfig;
+      parseExtraBody(extraBody);
+      requestOptions = {
+        ...(customHeaders !== undefined && { customHeaders: JSON.stringify(parseCustomHeaders(customHeaders)) }),
+        ...(extraBody !== undefined && { extraBody: extraBody?.trim() || '{}' })
+      };
+    } catch (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    // 如果没有 modelName，使用 modelId 补齐
-    if (!modelConfig.modelName && modelConfig.modelId) {
-      modelConfig.modelName = modelConfig.modelId;
-    }
-    if (!modelConfig.topK) {
-      modelConfig.topK = 0;
-    }
-    if (!modelConfig.status) {
-      modelConfig.status = 1;
-    }
+
     const parsedMaxTokens = Number(modelConfig.maxTokens ?? DEFAULT_MODEL_SETTINGS.maxTokens);
     if (!Number.isInteger(parsedMaxTokens) || parsedMaxTokens < 1) {
       return NextResponse.json({ error: 'maxTokens must be a positive integer' }, { status: 400 });
     }
-    modelConfig.maxTokens = parsedMaxTokens;
-    const res = await saveModelConfig(modelConfig);
+    const res = await saveModelConfig({
+      ...modelConfig,
+      ...requestOptions,
+      projectId,
+      endpoint: normalizeModelEndpoint(modelConfig.endpoint, modelConfig.providerId),
+      modelId: modelConfig.modelId || modelConfig.modelName || '',
+      modelName: modelConfig.modelName || modelConfig.modelId || '',
+      topK: modelConfig.topK || 0,
+      status: modelConfig.status || 1,
+      maxTokens: parsedMaxTokens
+    });
 
     return NextResponse.json(res);
   } catch (error) {

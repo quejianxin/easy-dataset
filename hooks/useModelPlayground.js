@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { nanoid } from 'nanoid';
 import { useAtomValue } from 'jotai/index';
 import { modelConfigListAtom } from '@/lib/store';
 
@@ -10,11 +11,14 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
   const [loading, setLoading] = useState({});
   const [userInput, setUserInput] = useState('');
   const [conversations, setConversations] = useState({});
+  const sessionIds = useRef({});
   const [error, setError] = useState(null);
   const [outputMode, setOutputMode] = useState('normal'); // 'normal' 或 'streaming'
   const [uploadedImage, setUploadedImage] = useState(null); // 存储上传的图片Base64
 
   const availableModels = useAtomValue(modelConfigListAtom);
+  const isSending = Object.values(loading).some(Boolean);
+  const canClearConversations = !isSending && Object.values(conversations).some(messages => messages.length > 0);
 
   // 初始化会话状态
   useEffect(() => {
@@ -77,7 +81,7 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
 
   // 发送消息给所有选中的模型
   const handleSendMessage = async () => {
-    if (!userInput.trim() || Object.values(loading).some(value => value) || selectedModels.length === 0) return;
+    if (!userInput.trim() || isSending || selectedModels.length === 0) return;
 
     // 获取用户输入
     const input = userInput.trim();
@@ -163,6 +167,10 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
           };
         }
 
+        const sessionId = sessionIds.current[modelId] || nanoid();
+        sessionIds.current = { ...sessionIds.current, [modelId]: sessionId };
+        const requestBody = JSON.stringify({ model: { id: modelId }, messages: requestMessages, sessionId });
+
         // 根据输出模式选择不同的处理方式
         if (outputMode === 'streaming') {
           // 流式输出处理
@@ -189,14 +197,12 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
             headers: {
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({
-              model: model,
-              messages: requestMessages
-            })
+            body: requestBody
           });
 
           if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const data = await response.json();
+            throw new Error(data.error || `HTTP error! status: ${response.status}`);
           }
 
           const reader = response.body.getReader();
@@ -300,13 +306,7 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
             headers: {
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({
-              model: {
-                ...model,
-                extra_body: { enable_thinking: true } // 启用思考链
-              },
-              messages: requestMessages
-            })
+            body: requestBody
           });
 
           // 获取响应数据
@@ -371,12 +371,9 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
 
   // 清空所有对话
   const handleClearConversations = () => {
-    const clearedConversations = {};
-    selectedModels.forEach(modelId => {
-      clearedConversations[modelId] = [];
-    });
-    setConversations(clearedConversations);
-    setLoading({});
+    if (!canClearConversations) return;
+    sessionIds.current = {};
+    setConversations({});
   };
 
   // 获取模型名称
@@ -400,6 +397,7 @@ export default function useModelPlayground(projectId, defaultModelId = null) {
     handleRemoveImage,
     handleSendMessage,
     handleClearConversations,
+    canClearConversations,
     handleOutputModeChange,
     getModelName
   };

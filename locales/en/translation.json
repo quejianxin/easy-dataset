@@ -1026,6 +1026,13 @@
   },
   "documentation": "Documentation",
   "models": {
+    "customHeaders": "Custom request headers (JSON)",
+    "customHeadersTip": "Header values must be strings. Do not enter secrets here. OpenCode Go session headers are sent automatically.",
+    "extraBody": "Extra request body parameters (JSON)",
+    "extraBodyTip": "These can override sampling parameters, but not model, messages or stream. Do not enter secrets.",
+    "openCodeGoTip": "Use your own Go key. Session IDs are sent automatically. Go is designed for coding agents; batch dataset generation is not guaranteed to be supported.",
+    "ccSwitchTip": "Start the CC Switch local proxy and choose a Chat Completions upstream in Codex routing. In Docker, use an address that reaches the host, such as host.docker.internal.",
+    "localApiKeyTip": "Leave blank if the local server does not require authentication.",
     "configNotFound": "Model config not found",
     "parseError": "Failed to parse model config",
     "fetchFailed": "Failed to fetch model",

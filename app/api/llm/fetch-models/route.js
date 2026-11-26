@@ -1,75 +1,44 @@
 import { NextResponse } from 'next/server';
-import axios from 'axios';
+import { buildModelHeaders, getModelListUrl } from '@/lib/util/modelConnection.mjs';
 
-// Fetch model list from provider
+const MODEL_LIST_TIMEOUT_MS = 10_000;
+
 export async function POST(request) {
+  let config;
+  let url;
+  let headers;
   try {
-    const { endpoint, providerId, apiKey } = await request.json();
+    config = await request.json();
+    url = getModelListUrl(config.endpoint, config.providerId);
+    headers = buildModelHeaders(config);
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
 
-    if (!endpoint) {
-      return NextResponse.json({ error: 'Missing required parameter: endpoint' }, { status: 400 });
+  try {
+    const response = await fetch(url, {
+      headers,
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS)
+    });
+    if (!response.ok) {
+      const error = response.status === 401 ? 'Invalid API key' : `Failed to fetch model list (HTTP ${response.status})`;
+      return NextResponse.json({ error }, { status: response.status });
     }
 
-    let url = endpoint.replace(/\/$/, ''); // Remove trailing slash
-
-    // Handle Ollama endpoint
-    if (providerId === 'ollama') {
-      // Remove possible /v1 or other version suffix
-      url = url.replace(/\/v\d+$/, '');
-
-      // Append /api if missing
-      if (!url.includes('/api')) {
-        url += '/api';
-      }
-      url += '/tags';
-    } else {
-      url += '/models';
-    }
-
-    const headers = {};
-    if (apiKey) {
-      headers.Authorization = `Bearer ${apiKey}`;
-    }
-
-    const response = await axios.get(url, { headers });
-
-    // Format response per provider
-    let formattedModels = [];
-    if (providerId === 'ollama') {
-      // Ollama /api/tags format: { models: [{ name: 'model-name', ... }] }
-      if (response.data.models && Array.isArray(response.data.models)) {
-        formattedModels = response.data.models.map(item => ({
-          modelId: item.name,
-          modelName: item.name,
-          providerId
-        }));
-      }
-    } else {
-      // Default handling (OpenAI-compatible)
-      if (response.data.data && Array.isArray(response.data.data)) {
-        formattedModels = response.data.data.map(item => ({
-          modelId: item.id,
-          modelName: item.id,
-          providerId
-        }));
-      }
-    }
-
+    const data = await response.json();
+    const isOllama = config.providerId?.toLowerCase() === 'ollama';
+    const models = isOllama ? data?.models : data?.data;
+    const formattedModels = Array.isArray(models)
+      ? models
+          .map(item => (isOllama ? item?.name : item?.id))
+          .filter(modelId => typeof modelId === 'string' && modelId.length > 0)
+          .map(modelId => ({ modelId, modelName: modelId, providerId: config.providerId }))
+      : [];
     return NextResponse.json(formattedModels);
   } catch (error) {
-    console.error('Failed to fetch model list:', String(error));
-
-    // Handle known error shapes
-    if (error.response) {
-      if (error.response.status === 401) {
-        return NextResponse.json({ error: 'Invalid API key' }, { status: 401 });
-      }
-      return NextResponse.json(
-        { error: `Failed to fetch model list: ${error.response.statusText}` },
-        { status: error.response.status }
-      );
-    }
-
-    return NextResponse.json({ error: `Failed to fetch model list: ${error.message}` }, { status: 500 });
+    console.error('获取模型列表失败:', error.name, error.cause?.code);
+    return NextResponse.json({ error: 'Could not read the model list from the configured endpoint' }, { status: 502 });
   }
 }

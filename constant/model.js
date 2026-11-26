@@ -1,4 +1,22 @@
+import { CC_SWITCH_BASE, CC_SWITCH_ID, OPENCODE_GO_BASE, OPENCODE_GO_ID } from '@/lib/util/modelConnection.mjs';
+
+export const CONNECTION_PRESETS = [
+  {
+    id: OPENCODE_GO_ID,
+    name: 'OpenCode Go',
+    defaultEndpoint: `${OPENCODE_GO_BASE}/openai/v1`,
+    defaultModels: ['deepseek-v4.1-flash', 'deepseek-v4-pro']
+  },
+  {
+    id: CC_SWITCH_ID,
+    name: 'CC Switch',
+    defaultEndpoint: CC_SWITCH_BASE,
+    defaultModels: []
+  }
+];
+
 export const MODEL_PROVIDERS = [
+  ...CONNECTION_PRESETS,
   {
     id: 'ollama',
     name: 'Ollama',

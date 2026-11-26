@@ -8,6 +8,7 @@ import { modelConfigListAtom, selectedModelInfoAtom } from '@/lib/store';
 import axios from 'axios';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { getModelIcon } from '@/lib/util/modelIcon';
+import { isModelConfigured } from '@/lib/util/modelConnection.mjs';
 
 export default function ModelSelect({
   size = 'small',
@@ -274,13 +275,7 @@ export default function ModelSelect({
             {error ? t('models.pleaseSelectModel') : t('models.unselectedModel', t('playground.selectModelFirst'))}
           </MenuItem>
           {(() => {
-            const filteredModels = models.filter(m => {
-              if (m.providerId?.toLowerCase() === 'ollama') {
-                return m.modelName && m.endpoint;
-              } else {
-                return m.modelName && m.endpoint && m.apiKey;
-              }
-            });
+            const filteredModels = models.filter(isModelConfigured);
 
             const providers = [...new Set(filteredModels.map(m => m.providerName || 'Other'))];
 

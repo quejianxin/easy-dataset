@@ -35,6 +35,7 @@ export default function ModelPlayground({ searchParams }) {
     handleRemoveImage,
     handleSendMessage,
     handleClearConversations,
+    canClearConversations,
     handleOutputModeChange
   } = useModelPlayground(projectId, modelId);
 
@@ -63,7 +64,7 @@ export default function ModelPlayground({ searchParams }) {
           selectedModels={selectedModels}
           handleModelSelection={handleModelSelection}
           handleClearConversations={handleClearConversations}
-          conversations={conversations}
+          canClearConversations={canClearConversations}
           outputMode={outputMode}
           handleOutputModeChange={handleOutputModeChange}
         />

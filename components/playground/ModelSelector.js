@@ -11,6 +11,7 @@ import {
   ListItemText
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { isModelConfigured } from '@/lib/util/modelConnection.mjs';
 
 const ITEM_HEIGHT = 48;
 const ITEM_PADDING_TOP = 8;
@@ -58,13 +59,7 @@ export default function ModelSelector({ models, selectedModels, onChange }) {
         MenuProps={MenuProps}
       >
         {models
-          .filter(m => {
-            if (m.providerId.toLowerCase() === 'ollama') {
-              return m.modelName && m.endpoint;
-            } else {
-              return m.modelName && m.endpoint && m.apiKey;
-            }
-          })
+          .filter(isModelConfigured)
           .map(model => (
             <MenuItem
               key={model.id}

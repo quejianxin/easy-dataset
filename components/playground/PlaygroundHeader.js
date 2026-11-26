@@ -13,15 +13,13 @@ const PlaygroundHeader = ({
   selectedModels,
   handleModelSelection,
   handleClearConversations,
-  conversations,
+  canClearConversations,
   outputMode,
   handleOutputModeChange
 }) => {
   const theme = useTheme();
   const styles = playgroundStyles(theme);
   const { t } = useTranslation();
-
-  const isClearDisabled = selectedModels.length === 0 || Object.values(conversations).every(conv => conv.length === 0);
 
   return (
     <>
@@ -50,7 +48,7 @@ const PlaygroundHeader = ({
             color="error"
             startIcon={<DeleteIcon />}
             onClick={handleClearConversations}
-            disabled={isClearDisabled}
+            disabled={!canClearConversations}
             sx={styles.clearButton}
           >
             {t('playground.clearConversation')}

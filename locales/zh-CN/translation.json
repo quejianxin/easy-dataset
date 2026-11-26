@@ -982,6 +982,13 @@
   },
   "documentation": "文档",
   "models": {
+    "customHeaders": "自定义请求头（JSON）",
+    "customHeadersTip": "请求头值须为字符串。请勿在这里填写密钥；OpenCode Go 的会话头会自动添加。",
+    "extraBody": "附加请求体参数（JSON）",
+    "extraBodyTip": "可覆盖采样参数，但不能改写 model、messages 或 stream。请勿填写密钥。",
+    "openCodeGoTip": "使用自己的 Go 密钥；应用会自动发送会话标识。Go 主要面向编程代理，不保证支持批量数据生成。",
+    "ccSwitchTip": "启动 CC Switch 本地路由，并在 Codex 路由中选择支持 Chat Completions 的上游。Docker 部署需填写可访问宿主机的地址，例如 host.docker.internal。",
+    "localApiKeyTip": "本地服务不要求鉴权时可以留空。",
     "configNotFound": "未找到模型配置",
     "parseError": "解析模型配置失败",
     "fetchFailed": "获取模型失败",

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { dialog } = require('electron');
 const { updateDatabase } = require('./db-updater');
+const { upgradeModelOptions } = require('../../prisma/upgrade-model-options');
 
 /**
  * 清除数据库缓存
@@ -127,6 +128,13 @@ async function initializeDatabase(app) {
           buttons: ['继续']
         });
       }
+    }
+
+    try {
+      await upgradeModelOptions();
+    } catch (error) {
+      dialog.showErrorBox('模型配置升级失败', `无法升级模型配置数据库。\n错误详情: ${error.message}`);
+      throw error;
     }
 
     return {

@@ -124,6 +124,7 @@
       "locales/**/*",
       "package.json",
       "electron/**/*",
+      "prisma/upgrade-model-options.js",
       "node_modules/**/*",
       "!node_modules/.cache/**/*",
       "!node_modules/.bin/**/*",

@@ -384,6 +384,7 @@ export default function TaskSettings({ projectId }) {
                   value={taskSettings.concurrencyLimit}
                   onChange={handleSettingChange}
                   type="number"
+                  inputProps={{ min: 1, max: 20, step: 1 }}
                   helperText={t('settings.concurrencyLimitHelper')}
                 />
               </Box>
@@ -425,6 +426,8 @@ export default function TaskSettings({ projectId }) {
                 value={taskSettings.visionConcurrencyLimit ? taskSettings.visionConcurrencyLimit : 5}
                 onChange={handleSettingChange}
                 type="number"
+                inputProps={{ min: 1, max: 20, step: 1 }}
+                helperText={t('settings.concurrencyRangeHelper')}
               />
             </Grid>
           </Grid>

@@ -7,9 +7,17 @@ on:
         description: 目标 Release 标签
         required: true
         default: 1.7.3-opencode-go
+  push:
+    branches:
+      - ci/win-linux-release
+    paths:
+      - .github/workflows/build-win-linux.yml
 
 permissions:
   contents: write
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || '1.7.3-opencode-go' }}
 
 jobs:
   build:
@@ -73,7 +81,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           shopt -s nullglob
           files=(dist/*.exe dist/*.AppImage)

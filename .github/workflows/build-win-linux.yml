@@ -1,0 +1,85 @@
+name: 构建 Windows/Linux 安装包
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 目标 Release 标签
+        required: true
+        default: 1.7.3-opencode-go
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 构建 ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows x64
+            os: windows-latest
+            args: --win --x64
+            artifact: windows-x64
+          - platform: Linux x64
+            os: ubuntu-latest
+            args: --linux --x64
+            artifact: linux-x64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 生成模板数据库
+        run: pnpm db:template
+
+      - name: 初始化构建数据库
+        run: pnpm exec prisma db push
+
+      - name: 构建 Next.js 产物
+        run: pnpm exec next build
+
+      - name: 打包桌面应用
+        run: pnpm exec electron-builder ${{ matrix.args }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: 上传构建产物（备份）
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+      - name: 上传安装包到 Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.AppImage)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "未找到可上传的安装包"
+            exit 1
+          fi
+          printf '上传文件: %s\n' "${files[@]}"
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber --repo "${{ github.repository }}"

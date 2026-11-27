@@ -82,15 +82,22 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'Task configuration cannot be empty' }, { status: 400 });
     }
 
-    // 并发设置必须是 1-20 的整数，避免非法值拖慢任务或触发上游限流
+    // 并发设置必须是 1-50 的整数，避免非法值拖慢任务或触发上游限流
     for (const key of ['concurrencyLimit', 'visionConcurrencyLimit']) {
       const rawValue = taskConfig[key];
       if (rawValue === undefined || rawValue === null || rawValue === '') continue;
       const value = Number(rawValue);
-      if (!Number.isInteger(value) || value < 1 || value > 20) {
-        return NextResponse.json({ error: `${key} 必须是 1-20 之间的整数` }, { status: 400 });
+      if (!Number.isInteger(value) || value < 1 || value > 50) {
+        return NextResponse.json({ error: `${key} 必须是 1-50 之间的整数` }, { status: 400 });
       }
       taskConfig[key] = value;
+    }
+
+    // 思维链自动优化开关必须是布尔值
+    if (taskConfig.autoOptimizeCot !== undefined) {
+      if (typeof taskConfig.autoOptimizeCot !== 'boolean') {
+        return NextResponse.json({ error: 'autoOptimizeCot 必须是布尔值' }, { status: 400 });
+      }
     }
 
     // 获取项目根目录

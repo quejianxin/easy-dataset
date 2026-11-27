@@ -5,6 +5,23 @@ const { updateDatabase } = require('./db-updater');
 const { upgradeModelOptions } = require('../../prisma/upgrade-model-options');
 
 /**
+ * 启用 SQLite WAL 与忙等待
+ * WAL 模式会持久化在数据库文件中，后续连接自动生效，可提升并发读写表现；
+ * 失败不影响应用启动。
+ */
+async function enableSqliteWal() {
+  const { PrismaClient } = require('@prisma/client');
+  const prisma = new PrismaClient();
+  try {
+    await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+    await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
+    await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/**
  * 清除数据库缓存
  * @param {Object} app Electron app 对象
  * @returns {Promise<boolean>} 操作是否成功
@@ -17,7 +34,7 @@ async function clearDatabaseCache(app) {
     const files = await fs.promises.readdir(localDbDir);
     // 删除除了db.sqlite之外的所有文件
     for (const file of files) {
-      if (file !== 'db.sqlite') {
+      if (file !== 'db.sqlite' && file !== 'db.sqlite-wal' && file !== 'db.sqlite-shm') {
         const filePath = path.join(localDbDir, file);
         const stat = await fs.promises.stat(filePath);
         if (stat.isFile()) {
@@ -135,6 +152,13 @@ async function initializeDatabase(app) {
     } catch (error) {
       dialog.showErrorBox('模型配置升级失败', `无法升级模型配置数据库。\n错误详情: ${error.message}`);
       throw error;
+    }
+
+    // 提升并发读写表现，降低多任务同时写入时的锁等待
+    try {
+      await enableSqliteWal();
+    } catch (error) {
+      global.appLog(`启用 SQLite WAL 失败: ${error.message}`, 'error');
     }
 
     return {

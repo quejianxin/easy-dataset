@@ -18,7 +18,9 @@ import {
   InputLabel,
   MenuItem,
   Chip,
-  FormHelperText
+  FormHelperText,
+  Switch,
+  FormControlLabel
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
@@ -384,9 +386,40 @@ export default function TaskSettings({ projectId }) {
                   value={taskSettings.concurrencyLimit}
                   onChange={handleSettingChange}
                   type="number"
-                  inputProps={{ min: 1, max: 20, step: 1 }}
+                  inputProps={{ min: 1, max: 50, step: 1 }}
                   helperText={t('settings.concurrencyLimitHelper')}
                 />
+              </Box>
+            </Grid>
+          </Grid>
+        </CardContent>
+      </Card>
+      <Card style={{ marginBottom: 20 }}>
+        <CardContent>
+          <Grid container spacing={3}>
+            <Grid item xs={12}>
+              <Typography variant="subtitle1" gutterBottom>
+                {t('settings.answerGenSettings')}
+              </Typography>
+              <Box sx={{ px: 2, py: 1 }}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={taskSettings.autoOptimizeCot !== false}
+                      onChange={e =>
+                        setTaskSettings(prev => ({
+                          ...prev,
+                          autoOptimizeCot: e.target.checked
+                        }))
+                      }
+                      name="autoOptimizeCot"
+                    />
+                  }
+                  label={t('settings.autoOptimizeCot')}
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                  {t('settings.autoOptimizeCotHelper')}
+                </Typography>
               </Box>
             </Grid>
           </Grid>
@@ -426,7 +459,7 @@ export default function TaskSettings({ projectId }) {
                 value={taskSettings.visionConcurrencyLimit ? taskSettings.visionConcurrencyLimit : 5}
                 onChange={handleSettingChange}
                 type="number"
-                inputProps={{ min: 1, max: 20, step: 1 }}
+                inputProps={{ min: 1, max: 50, step: 1 }}
                 helperText={t('settings.concurrencyRangeHelper')}
               />
             </Grid>

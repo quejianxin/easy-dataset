@@ -3,6 +3,7 @@ import { getProjectChunks } from '@/lib/file/text-splitter';
 import { getTaskConfig } from '@/lib/db/projects';
 import { getChunkById } from '@/lib/db/chunks';
 import { generateQuestionsForChunk, generateQuestionsForChunkWithGA } from '@/lib/services/questions';
+import { processInParallel } from '@/lib/util/async';
 
 // 批量生成问题
 export async function POST(request, { params }) {
@@ -53,7 +54,11 @@ export async function POST(request, { params }) {
     // 获取项目 task-config 信息
     const taskConfig = await getTaskConfig(projectId);
     const { questionGenerationLength } = taskConfig;
-    for (const chunk of chunks) {
+    // 多个文本块并行生成，避免逐块串行等待；上限沿用任务并发配置
+    const concurrencyLimit = Math.min(Math.max(Number(taskConfig.concurrencyLimit) || 5, 1), 10);
+
+    // 单个文本块的处理逻辑，异常在此转换为失败结果，避免中断整批任务
+    const processChunk = async chunk => {
       try {
         // 根据文本长度自动计算问题数量
         const questionNumber = Math.floor(chunk.length / questionGenerationLength);
@@ -78,36 +83,47 @@ export async function POST(request, { params }) {
         // 统一处理返回结果格式
         if (result && result.questions && Array.isArray(result.questions)) {
           // GA增强模式的结果格式
-          results.push({
+          return {
             chunkId: chunk.id,
             success: true,
             questions: result.questions,
             total: result.total,
             gaExpansionUsed: result.gaExpansionUsed,
             gaPairsCount: result.gaPairsCount
-          });
-        } else if (result && result.labelQuestions && Array.isArray(result.labelQuestions)) {
+          };
+        }
+        if (result && result.labelQuestions && Array.isArray(result.labelQuestions)) {
           // 标准模式的结果格式
-          results.push({
+          return {
             chunkId: chunk.id,
             success: true,
             questions: result.labelQuestions,
             total: result.total,
             gaExpansionUsed: false,
             gaPairsCount: 0
-          });
-        } else {
-          errors.push({
-            chunkId: chunk.id,
-            error: 'Failed to parse questions'
-          });
+          };
         }
+        return {
+          chunkId: chunk.id,
+          success: false,
+          error: 'Failed to parse questions'
+        };
       } catch (error) {
         console.error(`Failed to generate questions for text block ${chunk.id}:`, String(error));
-        errors.push({
+        return {
           chunkId: chunk.id,
+          success: false,
           error: error.message || 'Failed to generate questions'
-        });
+        };
+      }
+    };
+
+    const outcomes = await processInParallel(chunks, processChunk, concurrencyLimit);
+    for (const outcome of outcomes) {
+      if (outcome.success) {
+        results.push(outcome);
+      } else {
+        errors.push({ chunkId: outcome.chunkId, error: outcome.error });
       }
     }
 

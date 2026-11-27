@@ -5,8 +5,10 @@ export const DEFAULT_SETTINGS = {
   questionGenerationLength: 240,
   questionMaskRemovingProbability: 60,
   huggingfaceToken: '',
-  concurrencyLimit: 5,
+  concurrencyLimit: 10,
   visionConcurrencyLimit: 5,
+  // 答案生成后是否自动调用模型优化思维链（每条答案额外一次 LLM 调用）
+  autoOptimizeCot: true,
   // 多轮对话数据集默认配置
   multiTurnSystemPrompt: '',
   multiTurnScenario: '',
